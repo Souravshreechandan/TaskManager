@@ -1,89 +1,142 @@
+
 const express = require("express");
+const mongoose = require("mongoose");
+
 const Task = require("../models/Task");
+const authMiddleware = require("../middleware/authMiddleware");
+const AppError = require("../utils/AppError");
+const asyncHandler = require("../utils/asyncHandler");
 
 const router = express.Router();
 
-//api to get all task
-router.get("/", async (req, res)=>{
-    try{
-        const tasks = await Task.find().sort({createdAt:-1});
-        res.json(tasks);
-    }catch(error){
-        res.status(500).json({message:error.message});
-    }
-});
+// Protect all task APIs
+router.use(authMiddleware);
 
-//api to add a task
-router.post("/",async(req, res)=>{
-    try {
-        const title = req.body.title?.trim();
+// Validate task title
+function validateTitle(title) {
+  if (typeof title !== "string" || !title.trim()) {
+    throw new AppError("Enter a task name", 400);
+  }
 
-        if(!title){
-            return res.status(400).json({message: "Enter a task name"});
-        }
+  const cleanTitle = title.trim();
 
-        const task = await Task.create({title});
-        res.status(201).json(task);
+  if (cleanTitle.length < 3) {
+    throw new AppError(
+      "Task title must be at least 3 characters",
+      400
+    );
+  }
 
-    } catch (error) {
-        res.status(500).json({message: error.message});
-    }
-});
+  if (cleanTitle.length > 100) {
+    throw new AppError(
+      "Task title cannot exceed 100 characters",
+      400
+    );
+  }
 
-// API to edit a task
-router.put("/:id", async (req, res) => {
-  try {
-    const title = req.body.title?.trim();
+  return cleanTitle;
+}
 
-    if (!title) {
-      return res.status(400).json({ message: "Enter a task name" });
-    }
+// Validate task ID
+function validateTaskId(req, res, next) {
+  if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+    return next(new AppError("Invalid task ID", 400));
+  }
 
-    const task = await Task.findByIdAndUpdate(
-      req.params.id,
+  next();
+}
+
+// Get logged-in user's tasks
+router.get(
+  "/",
+  asyncHandler(async (req, res) => {
+    const tasks = await Task.find({
+      userId: req.user.id,
+    }).sort({ createdAt: -1 });
+
+    res.json(tasks);
+  })
+);
+
+// Add a task
+router.post(
+  "/",
+  asyncHandler(async (req, res) => {
+    const title = validateTitle(req.body?.title);
+
+    const task = await Task.create({
+      title,
+      userId: req.user.id,
+    });
+
+    res.status(201).json(task);
+  })
+);
+
+// Edit a task
+router.put(
+  "/:id",
+  validateTaskId,
+  asyncHandler(async (req, res) => {
+    const title = validateTitle(req.body?.title);
+
+    const task = await Task.findOneAndUpdate(
+      {
+        _id: req.params.id,
+        userId: req.user.id,
+      },
       { title },
       { new: true, runValidators: true }
     );
 
     if (!task) {
-      return res.status(404).json({ message: "Task not found" });
+      throw new AppError("Task not found", 404);
     }
 
     res.json(task);
-  } catch (error) {
-    res.status(500).json({ message: error.message });
-  }
-});
+  })
+);
 
-//api to mark complete or undo the task
-router.patch("/:id",async(req,res)=>{
-    try {
-        const task = await Task.findById(req.params.id);
+// Complete / Undo a task
+router.patch(
+  "/:id",
+  validateTaskId,
+  asyncHandler(async (req, res) => {
+    const task = await Task.findOne({
+      _id: req.params.id,
+      userId: req.user.id,
+    });
 
-        if(!task){
-            return res.status(404).json({message:"Task not found"});
-        }
-        task.completed = !task.completed;
-        await task.save();
-        res.json(task);
-
-    } catch (error) {
-        res.status(500).json({message: error.message});
+    if (!task) {
+      throw new AppError("Task not found", 404);
     }
-});
 
-//api to delete a task
-router.delete("/:id", async(req,res)=>{
-    try {
-        const task = await Task.findByIdAndDelete(req.params.id);
-        if(!task){
-            return res.status(404).json({message: "Task not found"});
-        }
+    task.completed = !task.completed;
 
-        res.json({message:"Task deleted"});
-    } catch (error) {
-        res.status(500).json({message: error.message});
+    await task.save();
+
+    res.json(task);
+  })
+);
+
+// Delete a task
+router.delete(
+  "/:id",
+  validateTaskId,
+  asyncHandler(async (req, res) => {
+    const task = await Task.findOneAndDelete({
+      _id: req.params.id,
+      userId: req.user.id,
+    });
+
+    if (!task) {
+      throw new AppError("Task not found", 404);
     }
-});
+
+    res.json({
+      message: "Task deleted successfully",
+    });
+  })
+);
 
 module.exports = router;

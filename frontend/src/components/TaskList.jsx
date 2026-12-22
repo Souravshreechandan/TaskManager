@@ -1,5 +1,5 @@
 
-function TaskList({ tasks, onToggle, onDelete, onEditClick }) {
+function TaskList({ tasks, onToggle, onDelete, onEditClick, loading }) {
   if (tasks.length === 0) {
     return (
       <p className="py-10 text-center text-sm text-slate-400">
@@ -29,7 +29,9 @@ function TaskList({ tasks, onToggle, onDelete, onEditClick }) {
             <button
               type="button"
               onClick={() => onEditClick(task)}
-              className="h-10 rounded-lg bg-slate-100 px-4 text-xs font-semibold text-slate-700 hover:bg-slate-200"
+              disabled={loading}
+              aria-label={`Edit ${task.title}`}
+              className="h-10 rounded-lg bg-slate-100 px-4 text-xs font-semibold text-slate-700 hover:bg-slate-200 disabled:cursor-not-allowed disabled:opacity-50"
             >
               Edit
             </button>
@@ -37,7 +39,13 @@ function TaskList({ tasks, onToggle, onDelete, onEditClick }) {
             <button
               type="button"
               onClick={() => onToggle(task._id)}
-              className={`h-10 rounded-lg px-3 text-xs font-semibold ${
+              disabled={loading}
+              aria-label={
+                task.completed
+                  ? `Undo ${task.title}`
+                  : `Complete ${task.title}`
+              }
+              className={`h-10 rounded-lg px-3 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${
                 task.completed
                   ? "bg-blue-50 text-blue-600"
                   : "bg-green-50 text-green-700"
@@ -49,7 +57,9 @@ function TaskList({ tasks, onToggle, onDelete, onEditClick }) {
             <button
               type="button"
               onClick={() => onDelete(task._id)}
-              className="h-10 rounded-lg bg-red-50 px-3 text-xs font-semibold text-red-600 hover:bg-red-100"
+              disabled={loading}
+              aria-label={`Delete ${task.title}`}
+              className="h-10 rounded-lg bg-red-50 px-3 text-xs font-semibold text-red-600 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
             >
               Delete
             </button>
